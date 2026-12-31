@@ -80,7 +80,7 @@ async function pushUser(){
 }
 
 /* ---- Sincronizare live telefon ↔ desktop (Realtime Broadcast, fără DB) ---- */
-let _rtChannel = null, _stChannel = null, _apptReloadT = null;
+let _rtChannel = null, _stChannel = null, _apptReloadT = null, _photoReloadT = null;
 function PROVIDER_ID(){ return (INSPECTOR && INSPECTOR.service_provider_id) || AUTH_UID; }
 async function reloadAppts(){
   try{
@@ -88,7 +88,15 @@ async function reloadAppts(){
     if(!a.error && window.InspectoApp && window.InspectoApp.applyData) window.InspectoApp.applyData({ appts:a.data });
   }catch(e){}
 }
+async function reloadPhotos(){
+  try{
+    const p = await fetchPhotos(sb);
+    if(!p.error && window.InspectoApp && window.InspectoApp.applyData) window.InspectoApp.applyData({ savedPhotos:p.data });
+  }catch(e){}
+}
 function _apptChanged(){ clearTimeout(_apptReloadT); _apptReloadT = setTimeout(reloadAppts, 400); } // debounce
+function _photosChanged(){ clearTimeout(_photoReloadT); _photoReloadT = setTimeout(reloadPhotos, 250); } // debounce
+window.__inspectoReload = { appts: reloadAppts, photos: reloadPhotos };
 function _bcastAppt(){ try{ if(window.__inspectoRT && window.__inspectoRT.sendAppt) window.__inspectoRT.sendAppt(); }catch(e){} }
 function setupRealtime(){
   try{
@@ -108,15 +116,22 @@ function setupRealtime(){
     if(pid){
       const st = sb.channel('station:'+pid, { config:{ broadcast:{ self:false } } });
       st.on('broadcast', { event:'appt' }, function(){ _apptChanged(); });
-      // Dacă Realtime e activat pe tabel, prindem și schimbările direct din DB
+      // Poză nouă trimisă pe canalul stației (merge și între conturi diferite ale aceleiași stații)
+      st.on('broadcast', { event:'photo' }, function(msg){
+        try{ if(window.InspectoApp && window.InspectoApp.onPhoto) window.InspectoApp.onPhoto(msg.payload||{}); }catch(e){}
+        _photosChanged();
+      });
+      // Dacă Realtime e activat pe tabele, prindem schimbările direct din DB
       st.on('postgres_changes', { event:'*', schema:'public', table:'appointments', filter:'user_id=eq.'+pid }, function(){ _apptChanged(); });
+      st.on('postgres_changes', { event:'*', schema:'public', table:'inspection_photos' }, function(){ _photosChanged(); });
       st.subscribe();
       _stChannel = st;
     }
 
     window.__inspectoRT = {
       send: function(payload){ try{ ch.send({ type:'broadcast', event:'ocr', payload:payload }); }catch(e){} },
-      sendAppt: function(){ try{ if(_stChannel) _stChannel.send({ type:'broadcast', event:'appt', payload:{ t:Date.now() } }); }catch(e){} }
+      sendAppt: function(){ try{ if(_stChannel) _stChannel.send({ type:'broadcast', event:'appt', payload:{ t:Date.now() } }); }catch(e){} },
+      sendPhoto: function(payload){ try{ ch.send({ type:'broadcast', event:'photo', payload:payload }); }catch(e){} try{ if(_stChannel) _stChannel.send({ type:'broadcast', event:'photo', payload:payload }); }catch(e){} }
     };
   }catch(e){}
 }
@@ -161,7 +176,7 @@ window.__inspectoPhotos = {
           var upd=await sb.from('inspection_photos').update(u2).eq('id',rid);
           if(upd.error) return { error: upd.error.message };
         }
-        if(_rtChannel){ try{ _rtChannel.send({ type:'broadcast', event:'photo', payload:{ plate:plate, date:date, index:nextIdx, url:url } }); }catch(e){} }
+        try{ if(window.__inspectoRT && window.__inspectoRT.sendPhoto) window.__inspectoRT.sendPhoto({ plate:plate, date:date, index:nextIdx, url:url }); else if(_rtChannel){ _rtChannel.send({ type:'broadcast', event:'photo', payload:{ plate:plate, date:date, index:nextIdx, url:url } }); } }catch(e){}
         return { url:url, index:nextIdx };
       }catch(e){ return { error: e.message||String(e) }; }
     });
