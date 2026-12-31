@@ -253,7 +253,7 @@ body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:env(safe-ar
 .field input,.field select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 13px;outline:none;width:100%}
 .row2>*{min-width:0}
 .field input:focus,.field select:focus{border-color:var(--accent)}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
 .kv:last-child{border-bottom:0}
 .kv .k{color:var(--muted)}
@@ -1880,9 +1880,21 @@ body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:env(safe-ar
     if(el.hasAttribute('data-start')){var id=el.getAttribute('data-start');S.appts.forEach(function(a){if(a.id==id)a.status='finalizat'});closeSheet();render();toast('Inspecție finalizată');return}
     if(el.hasAttribute('data-result')){sheetResult(el.getAttribute('data-result'));return}
     if(el.hasAttribute('data-setres')){var rid=el.getAttribute('data-setres'),lbl=el.getAttribute('data-lbl'),cls=el.getAttribute('data-cls'),act=el.getAttribute('data-act'),tpi=el.getAttribute('data-tpi');var _ap=null;S.appts.forEach(function(a){if(a.id==rid){_ap=a;a.status='finalizat';a.result=lbl;a.resultCls=cls}});closeSheet();render();
+      if(!act){toast('Rezultat: '+lbl);return}
+      if(!window.__inspectoWrite){toast('Rezultat: '+lbl);return}
+      var _uuid=function(x){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(x));};
       var _rid=(_ap&&(_ap.dbid||_ap.id))||rid;
-      if(window.__inspectoWrite&&act){toast('Se salvează…','clock');window.__inspectoWrite.setResult(_rid,act,tpi).then(function(r){if(r&&r.error){toast('Eroare: '+r.error,'shield');}else if(r&&r.sms){toast('Rezultat salvat · SMS trimis','sms');}else{toast('Rezultat salvat');}});}
-      else{toast('Rezultat: '+lbl);}
+      var _apply=function(ridFinal){window.__inspectoWrite.setResult(ridFinal,act,tpi).then(function(r){if(r&&r.error){toast('Eroare: '+r.error,'shield');}else if(r&&r.sms){toast('Rezultat salvat · SMS trimis','sms');}else{toast('Rezultat salvat');}});};
+      toast('Se salvează…','clock');
+      if(_uuid(_rid)){ _apply(_rid); }
+      else if(_ap && window.__inspectoWrite.saveAppointment){
+        // programarea nu e încă în baza de date → o salvăm întâi, apoi marcăm rezultatul
+        var _toSave=Object.assign({},_ap,{status:'asteptare',result:''});
+        window.__inspectoWrite.saveAppointment(_toSave).then(function(r){
+          if(r&&r.error){toast('Eroare la salvare: '+r.error,'shield');return;}
+          if(r&&r.id){_ap.dbid=r.id; _apply(r.id);} else {toast('Nu s-a putut salva programarea','shield');}
+        });
+      } else { toast('Programarea nu e salvată — reîncearcă','shield'); }
       return}
     if(el.hasAttribute('data-copy')){var tx=el.getAttribute('data-copy');if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(function(){toast('Număr copiat')},function(){toast('Număr: '+tx)})}else{toast('Număr: '+tx)}return}
     if(el.hasAttribute('data-sms')){toast('SMS pregătit (demo)','sms');return}
