@@ -460,11 +460,11 @@ function showLogin(){
     +'</div>';
   }
   function formHTML(){ return ''
-    +'<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">'
-      +logoBlock(72,false)
-      +'<div style="font-family:var(--font-d);font-weight:800;font-size:23px">Autentificare</div>'
-    +'</div>'
-    +'<div style="display:flex;flex-direction:column;gap:10px">'
+    +'<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;width:100%;max-width:340px;margin:0 auto">'
+      +'<div style="display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:8px">'
+        +logoBlock(72,false)
+        +'<div style="font-family:var(--font-d);font-weight:800;font-size:23px">Autentificare</div>'
+      +'</div>'
       +'<input id="lg_em" type="email" placeholder="Email" autocomplete="username" inputmode="email" style="width:100%;padding:14px 15px;border:1px solid var(--line);border-radius:13px;background:var(--surface);color:var(--fg);font:inherit;font-size:15px;outline:none">'
       +'<input id="lg_pw" type="password" placeholder="Parolă" autocomplete="current-password" style="width:100%;padding:14px 15px;border:1px solid var(--line);border-radius:13px;background:var(--surface);color:var(--fg);font:inherit;font-size:15px;outline:none">'
       +'<div id="lg_err" style="color:var(--bad);font-size:12.5px;min-height:16px;text-align:center"></div>'
