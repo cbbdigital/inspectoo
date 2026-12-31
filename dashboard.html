@@ -1307,25 +1307,40 @@ body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:env(safe-ar
     try{var blob=await zip.generateAsync({type:'blob'});var ok=await dlSave('inspectii_'+phFrom+'_'+phTo+'.zip',blob);return ok!==false;}
     catch(e){toast('Descărcare anulată');return false;}
   }
+  var _dlDir=null; // folderul ales — reținut pe sesiune
+  async function _dirPerm(h){try{var o={mode:'readwrite'};if((await h.queryPermission(o))==='granted')return true;if((await h.requestPermission(o))==='granted')return true;}catch(e){}return false;}
+  async function _writeToDir(dir,sets){
+    var count=0;
+    for(var si=0;si<sets.length;si++){var s=sets[si];var dp=s.date.split('-');var dd=dp[2]+'.'+dp[1]+'.'+dp[0];var plate=(s.plate||'NO_PLATE').replace(/\s+/g,'');var cnt=setCount(s);
+      var dayFolder=await dir.getDirectoryHandle(dd,{create:true});
+      for(var i=0;i<cnt;i++){var url=s.imgs?s.imgs[i]:placeholderImg(s.plate||'NO_PLATE',dd,i+1);if(!url)continue;var ib=await urlToBlobAsync(url);if(!ib)continue;var fh=await dayFolder.getFileHandle(plate+'_'+(i+1)+'.jpg',{create:true});var w=await fh.createWritable();await w.write(ib);await w.close();count++;}
+    }
+    return count;
+  }
   async function downloadAll(){
     var sets=S.savedPhotos.filter(function(s){return (!phFrom||s.date>=phFrom)&&(!phTo||s.date<=phTo)});
     if(!sets.length){toast('Nicio poză în interval');return}
     var ok=false;
-    // Folder (ca aplicația veche). Chrome blochează Desktop/Documente/Downloads → fallback ZIP.
     if(window.showDirectoryPicker){
-      var dir;
-      try{dir=await window.showDirectoryPicker({mode:'readwrite'});}
-      catch(e){ if(e&&e.name==='AbortError'){toast('Folder refuzat — descarc ZIP','down');ok=await zipDownload(sets);if(ok)afterDownload(sets);return;} toast('Descărcare anulată');return; }
-      toast('Se salvează în folder…','down');var count=0,failed=false;
-      try{
-        for(var si=0;si<sets.length;si++){var s=sets[si];var dp=s.date.split('-');var dd=dp[2]+'.'+dp[1]+'.'+dp[0];var plate=(s.plate||'NO_PLATE').replace(/\s+/g,'');var cnt=setCount(s);
-          var dayFolder=await dir.getDirectoryHandle(dd,{create:true});
-          for(var i=0;i<cnt;i++){var url=s.imgs?s.imgs[i]:placeholderImg(s.plate||'NO_PLATE',dd,i+1);if(!url)continue;var ib=await urlToBlobAsync(url);if(!ib)continue;var fh=await dayFolder.getFileHandle(plate+'_'+(i+1)+'.jpg',{create:true});var w=await fh.createWritable();await w.write(ib);await w.close();count++;}
+      var dir=null;
+      // refolosește folderul ales anterior, dacă încă avem permisiune
+      if(_dlDir && await _dirPerm(_dlDir)) dir=_dlDir;
+      if(!dir){
+        try{ dir=await window.showDirectoryPicker({mode:'readwrite'}); }
+        catch(e){
+          if(e&&e.name==='AbortError'){ toast('Creează un folder nou (ex. „Inspectii") și alege-l — Chrome blochează direct Desktop/Documente/Descărcări','shield'); return; }
+          toast('Nu s-a putut deschide folderul','shield'); return;
         }
-      }catch(e){failed=true;}
-      if(failed||count===0){toast('Nu s-a putut scrie în folder — descarc ZIP','down');ok=await zipDownload(sets);}
-      else{toast(count+' poze salvate în folder','check');ok=true;}
+        _dlDir=dir;
+      }
+      toast('Se salvează în folder…','down');
+      var count=0;
+      try{ count=await _writeToDir(dir,sets); }
+      catch(e){ _dlDir=null; toast('Nu s-a putut scrie în folder — alege alt folder','shield'); return; }
+      if(!count){ toast('Nu s-au putut descărca pozele','shield'); return; }
+      toast(count+' poze salvate în folder','check'); ok=true;
     } else {
+      // browser fără acces la folder (Safari/Firefox) → ZIP
       ok=await zipDownload(sets);
     }
     if(ok)afterDownload(sets);
